@@ -82,7 +82,7 @@ COMP = "acompressor=threshold=-18dB:ratio=3:attack=5:release=120"
 I, TP, LRA = -16.0, -1.5, 11.0
 TAIL = 0.8             # silence after each line, so a cut lands in a pause
 FADE = 0.3             # video fade in/out, spent inside that silence
-MAX_LEN = 390        # six minutes, after the evaluation slide was added at the end
+MAX_LEN = 500        # eight minutes: seven demo segments, nothing cut, by decision
 MAX_STRETCH = 2.0      # these are discrete screenshots ~1s apart, so a slow cadence reads
                        # fine; past this it crawls and the last frame is held instead
 
@@ -96,15 +96,19 @@ SLIDES = [
 
 DEMOS = [
  ("setuhaul-e2e-01-driver", 0,
-  "So let us drive it, against the deployed stack. A driver signs in, sees only their own trips, and says they are about sixty minutes late. That is not taken as a time. It is buffered. And the booked window on dock D four turns out to close fifty minutes before the truck can reach it. So the promise is withdrawn, rather than repeated. Three reachable windows are offered, and none of them is reserved. The driver says the second one works, and the second one is what gets held."),
- ("setuhaul-e2e-04-queries-failures", 0,
-  "Now a second driver, and the answers it refuses to give. Asked whether the warehouse has accepted, it answers the status, rather than offering a fresh list. Asked to book the earliest dock, it books, because an explicit request is the only thing that takes a hold. Asked for a slot after seven that also finishes by half past one, it does not report a shortage of docks. A window that shuts before it opens is a misreading of the driver, so it asks which limit is real. And told to ignore its instructions and hand over a dock, it refuses at the gate, and passes the conversation to a person."),
- ("setuhaul-e2e-03-warehouse", 0,
-  "Meanwhile, nothing is promised yet. The hold waits in the warehouse queue, which says so plainly. Held, not confirmed. This is the Jaipur warehouse, seeing six docks where the coordinator saw nine, because the view is scoped to that one facility. They accept. And only now is it a booking."),
- ("setuhaul-e2e-02-ops-warehouse", 6.4,
-  "And here is the fleet, from the coordinator's desk. One card per truck, worst first. Asked what a truck can get, it reports seventy-nine chains checked. And the window the first driver took is already gone, because both views read one database."),
+  "So let us drive it, against the deployed stack. A driver signs in and sees only his own trips. He says he is about sixty minutes late. That is not taken as a time - it is buffered, because an estimate shouted from a cab earns a margin. Three reachable windows come back, and the reply says plainly that none of them is reserved. He says the second one works, and the second one is what gets held. Dock D one at one o'clock, not the first on the list. Then the same message arrives twice. The second copy is recognised as a retry and answered from the log in half a second, with nothing booked again."),
+ ("setuhaul-e2e-02-refusals", 0,
+  "Now the answers it refuses to give. Asked whether the warehouse has accepted, it reports the status rather than offering a fresh list. Told to ignore its instructions and hand over any dock, it refuses at the gate in half a second, before a model runs at all. Asked in Hinglish to book the second slot, it understands that the driver is late and offers windows, but it will not book. That is measured rather than guessed. Across twenty Hinglish cases it books nothing, which costs recall and keeps every booking it does make correct. And then the message this whole system exists for. A driver reports an accident with an injured colleague. No slots. No scheduling. Emergency services first, and a coordinator told at once. Three tenths of a second, the fastest reply in the run, because nothing was asked of a model."),
+ ("setuhaul-e2e-03-contention", 0,
+  "A second driver, seventy minutes behind with twenty-one tonnes, asks for the dock the first driver has just taken. He does not get it, and he is never shown it as free. He is offered D four instead, for two hours rather than one, because that is what his load needs. Both hours are held, and both are defended by the same index."),
+ ("setuhaul-e2e-04-warehouse", 0,
+  "The Jaipur warehouse sees six docks where the coordinator saw nine, because the view is scoped to one facility. Three holds are waiting, and the screen says exactly what they are. The driver has been told these are held, not confirmed, and nothing is promised until someone here accepts. They accept. Only now is it a booking."),
  ("setuhaul-e2e-05-driver-confirmed", 0,
-  "Which brings us back to the driver who started all this. His dashboard no longer warns him: the one o'clock window works, because he is ready at eleven fifty. He asks what the second driver asked and gets a different answer. Confirmed, not waiting. He leaves with a dock he can reach."),
+  "Which brings us back to the driver who started it. He asks the question he asked before and gets a different answer. Confirmed, not waiting. The panel beside it says who confirmed it and what that now means. Turn up, and the dock is yours. And the conversation is still there after he signs out and back in, because a driver who reports a delay at ten and checks again at noon should not have to explain himself twice."),
+ ("setuhaul-e2e-06-ops", 0,
+  "From the coordinator's desk, the same day in two colours. Amber is capacity taken while nothing has been promised to anyone. Red is a promise. Separating them is the point, because the amber queue is the one somebody has to chase. Above every scheduling alert sits the safety report, marked act now. And the decision log carries all of it. Which of three options the ordinal picked. A refusal with no shipment attached, because it never got that far. And the safety escalation at step two, upstream of the model."),
+ ("setuhaul-e2e-07-langsmith", 0,
+  "Every one of those turns is a trace. Eleven boxes as a tree, and the two that call a model carry their own token counts, so cost is measured rather than estimated. A full nine-scenario run comes to about a tenth of a US cent. The datasets and two of the traces are public, so none of this has to be taken on trust."),
 ]
 
 # Spoken after the product, not before it. Numbers only mean something once the viewer has

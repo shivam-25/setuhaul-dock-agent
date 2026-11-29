@@ -1,7 +1,7 @@
 """The conversation lane. Boxes 1-6 and 11. Two model calls, everything else code."""
 from __future__ import annotations
 import json, re, time, uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import os
 import boto3
 from botocore.config import Config
@@ -94,23 +94,36 @@ def dedupe_key(driver_id, shipment_id, text, thread_id=None) -> str:
     h = hashlib.sha1(re.sub(r"\s+", " ", text.strip().lower()).encode()).hexdigest()[:8]
     return f"{driver_id}-{thread_id or 'NOTHREAD'}-{shipment_id or 'UNKNOWN'}-{h}"
 
-def _age_s(handled_at, now):
-    """Seconds between a stored reply and the clock, or None if that cannot be known.
+def _real_age_s(logged_at):
+    """Seconds since the row was written, measured on the real clock.
 
-    handled_at is TEXT in the DDL on both engines, so it arrives as a string - but a
-    timestamp column added later would arrive as a datetime, and a window that silently
-    stops working is worse than one that never worked. Both shapes are accepted, and
-    anything else returns None, which answers the question again rather than guessing.
+    A retry is a physical event - the same client resending the same bytes seconds
+    later - so it has to be measured against physical time. The demo clock cannot
+    measure it. DEFAULT_NOW is frozen, so handled_at and now are the same instant for
+    every row ever written: every stored reply was permanently zero seconds old, and
+    the 120s window never once expired. Any sentence a driver repeated, however long
+    ago, replayed its first answer forever - including "dock D1 is held for you" for a
+    booking that had since been cancelled. That is a false promise, which is the one
+    failure this whole system exists to prevent.
+
+    logged_at is written by the database with CURRENT_TIMESTAMP, which is naive UTC on
+    both SQLite and Postgres. NULL means a row written before the column existed; those
+    are treated as expired, because recomputing an answer costs a second and replaying
+    a stale promise costs a truck a dock.
     """
+    if logged_at is None:
+        return None
     try:
-        when = handled_at if hasattr(handled_at, "tzinfo") else dt_(str(handled_at))
-        return (now - when).total_seconds()
+        when = logged_at if hasattr(logged_at, "tzinfo") else dt_(str(logged_at))
+        if when.tzinfo is not None:
+            when = when.replace(tzinfo=None)
+        return (datetime.now(timezone.utc).replace(tzinfo=None) - when).total_seconds()
     except Exception:
         return None
 
-def _replayable(handled_at, now) -> bool:
+def _replayable(logged_at, now=None) -> bool:
     """True only while a stored reply is still the honest answer to the same words."""
-    age = _age_s(handled_at, now)
+    age = _real_age_s(logged_at)
     return age is not None and 0 <= age <= REPLAY_WINDOW_S
 
 # ---------------------------------------------------------------- box 4: extract
@@ -526,10 +539,10 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
               detail={"flags": flags}, now=now)
         rec["ms"] = int((time.time() - rec["t0"]) * 1000); return rec
     dk = dedupe_key(driver_id, shipment_id, message, thread_id)
-    prior = con.execute("SELECT request_id,route,reply,handled_at FROM request_log "
+    prior = con.execute("SELECT request_id,route,reply,handled_at,logged_at FROM request_log "
                         "WHERE dedupe_key=?", (dk,)).fetchone()
-    if prior and _replayable(prior[3], now):
-        age = int(_age_s(prior[3], now) or 0)
+    if prior and _replayable(prior[4]):
+        age = int(_real_age_s(prior[4]) or 0)
         box(3, "dedupe", f"DUPLICATE of {prior[0]} {age}s ago - replayed, nothing re-booked")
         rec["route"], rec["reply"], rec["duplicate_of"] = prior[1], prior[2], prior[0]
         audit(con, request_id=rid, box="3", decision="duplicate_replayed",
@@ -541,11 +554,11 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
         # moved. This is a driver asking again, not a client retrying, and it deserves an
         # answer computed now. The old row goes, because the key is the primary key and
         # the fresh answer is the one worth replaying from here on.
-        box(3, "dedupe", f"seen at {str(prior[3])[11:16]}, outside the "
+        box(3, "dedupe", f"seen {int(_real_age_s(prior[4]) or 0)}s ago, outside the "
                          f"{REPLAY_WINDOW_S}s replay window - answering again")
         audit(con, request_id=rid, box="3", decision="replay_window_expired",
               thread_id=thread_id, shipment_id=shipment_id,
-              detail={"dedupe_key": dk, "prior": prior[0], "handled_at": str(prior[3])}, now=now)
+              detail={"dedupe_key": dk, "prior": prior[0], "logged_at": str(prior[4])}, now=now)
         con.execute("DELETE FROM request_log WHERE dedupe_key=?", (dk,)); con.commit()
     else:
         box(3, "dedupe", "first time seen")

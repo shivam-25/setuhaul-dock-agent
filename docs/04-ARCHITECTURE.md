@@ -49,7 +49,7 @@ Free text never reaches the capacity lane. A model output never commits.
   RDS Postgres (private)         system of record, seeded from the given snapshot
   S3 (object-lock)               nightly immutable audit export
   CloudWatch                     infra logs and metrics
-  LangSmith                      agent traces, datasets, online eval (course-taught)
+  LangSmith                      turn traces, datasets and experiments (wired; see doc 07)
   Vercel                         driver chat UI + operations console
   No AWS credentials on Vercel. RDS stays publiclyAccessible=false.
 
@@ -59,7 +59,9 @@ Append-only table `decision_audit`, one row per decision, no UPDATE/DELETE grant
   id, ts, thread_id, shipment_id, actor(agent|human|system),
   box (1..11), inputs_hash, tool_calls_json, policy_version, model_id,
   candidates_considered, candidates_rejected_with_reason,
-  decision, outcome, latency_ms, tokens, usd, trace_id (links to LangSmith)
+  decision, outcome, latency_ms, tokens, usd, trace_id
+`trace_id` is a real column, populated from the LangSmith turn that produced the
+row and NULL when tracing is off, which is the deployed default.
 Rejected candidates are recorded WITH THEIR REASON. That is what lets us answer
 "why did driver B not get 18:00?" six weeks later. Exported nightly to S3 with
 object-lock so the record cannot be rewritten.
@@ -67,7 +69,8 @@ PII is never written to an audit row - only hashes and spans.
 
 ## 6. Log visibility - three audiences, three views
 
-  engineer     LangSmith trace: every tool call, token, latency, retry
+  engineer     LangSmith trace: a parent driver_turn run with one child per box,
+               boxes 4 and 11 typed llm; joined to the audit row by trace_id
   coordinator  in-app "Why this answer?" panel: the decision, the candidates
                considered, the rule that rejected each, in plain words
   auditor      decision_audit + S3 export, immutable, queryable
@@ -94,7 +97,9 @@ MODEL COMPARISON (deliverable evidence)
   Reported as a table with the winner and the reason.
 VECTOR DB COMPARISON
   Not run. Corpus measured at 379 bytes / 6 rows. Decision + triggers in doc 05.
-TOOLING: LangSmith datasets + traces. RAGAS not used - no document retrieval to score.
+TOOLING: LangSmith datasets + experiments, run by scripts/eval_langsmith.py, which
+reads the SQL oracle out of eval_feasibility.py so there is one definition of correct.
+RAGAS not used - no document retrieval to score. See doc 07 section 3.
 
 ## 8. What the model is NOT allowed to do (the boundary, restated)
   - decide whether a slot is feasible

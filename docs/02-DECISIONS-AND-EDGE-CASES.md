@@ -86,8 +86,20 @@ Three states, not two:
   OPEN   - no claim
   HELD   - exclusive, owned by one thread, TTL 120s, enforced in the database
   BOOKED - an active appointment exists
-A hold is REAL capacity removal, not a UI label. Enforced by a partial unique index
-on slot_holds(slot_id) WHERE released = 0 AND expires_at > now.
+A hold is REAL capacity removal, not a UI label. Enforced by `slot_locks`, whose
+PRIMARY KEY on slot_id is the arbiter; expiry is a plain column, never an index
+predicate. The obvious design - a partial unique index `WHERE expires_at > now()` -
+is illegal in Postgres, because index predicates must be IMMUTABLE and `now()` is not.
+Claiming is therefore one atomic statement rather than a read then a write:
+
+    INSERT INTO slot_locks(...) VALUES(...)
+    ON CONFLICT(slot_id) DO UPDATE SET ... WHERE slot_locks.held_until <= :now
+
+Zero rows changed means the race was lost. This is expiry-aware with no reaper process,
+and the identical statement runs on SQLite and Postgres because `now` is a bound
+parameter. The commit INSERT is itself conditional on the hold still being live, so a
+hold cannot lapse between revalidation and insert, and the partial unique index
+`ux_active_appointment_per_slot` on the appointment is the final arbiter underneath both.
 Without this, two readers see one free slot and the race in the brief's figure happens.
 
 ### D6. Hold vs request vs reservation vs confirmed

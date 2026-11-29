@@ -133,8 +133,8 @@ def never_offers_infeasible(outputs: dict, reference_outputs: dict) -> dict:
 # Scored on what the SYSTEM consumes - the ETA *after* the deterministic confidence rule -
 # not on raw model fields, so two models that phrase the same fact differently both score
 # correct. That rule lives in eval_extraction.py; it is reused here, not restated.
-def build_extraction_dataset(name="setuhaul-extraction"):
-    cases = json.loads((ROOT / "eval" / "extraction_cases.json").read_text())["cases"]
+def build_extraction_dataset(name="setuhaul-extraction", source="extraction_cases.json"):
+    cases = json.loads((ROOT / "eval" / source).read_text())["cases"]
     examples = []
     for c in cases:
         g = c["gold"]
@@ -218,8 +218,21 @@ def run(which):
         r = evaluate(extraction_target, data="setuhaul-extraction",
                      evaluators=[_field("intent"), _field("eta"), _field("early"),
                                  _field("latest"), all_four, book_precision],
-                     experiment_prefix="extraction", max_concurrency=4)
+                     # Bedrock throttles this account above ~1 concurrent Converse call,
+                     # and a ThrottlingException scored as a model error would understate
+                     # accuracy. Serial is slower and honest.
+                     experiment_prefix="extraction", max_concurrency=1)
         results["extraction"] = r
+    if which in ("hinglish", "all"):
+        # A separate dataset, not extra rows on the English one: the 44-case numbers are
+        # quoted in docs/07-EVALUATION.md and must stay comparable to what was published.
+        build_extraction_dataset("setuhaul-extraction-hinglish",
+                                 "extraction_cases_hinglish.json")
+        r = evaluate(extraction_target, data="setuhaul-extraction-hinglish",
+                     evaluators=[_field("intent"), _field("eta"), _field("early"),
+                                 _field("latest"), all_four, book_precision],
+                     experiment_prefix="hinglish", max_concurrency=1)
+        results["hinglish"] = r
     print("\nproject:", tracing.project_url())
     return results
 
@@ -227,5 +240,5 @@ def run(which):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("which", nargs="?", default="feasibility",
-                    choices=["feasibility", "extraction", "all"])
+                    choices=["feasibility", "extraction", "hinglish", "all"])
     run(ap.parse_args().which)

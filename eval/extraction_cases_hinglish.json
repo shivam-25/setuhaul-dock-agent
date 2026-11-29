@@ -1,0 +1,25 @@
+{
+  "_note": "Hinglish mirrors of 20 of the 44 English cases in extraction_cases.json. Each case keeps the SOURCE case's id, clock and gold label unchanged and changes only the language of the message, so a score difference between the two sets is attributable to language and not to different content. Romanised Hindi mixed with English is how SetuHaul's drivers actually write; Devanagari is deliberately not used here because the messages arrive from phone keyboards set to English. Labels were written against the English original, not against any model's output.",
+  "cases": [
+    {"id": "H01", "mirrors": "X01", "orig": "10:20", "msg": "Shahpura ke baad traffic hai. 11:20 tak pahunch jaunga. 12 ke baad koi slot hai?", "gold": {"intent": "ASK_OPTIONS", "eta": "11:20", "early": "12:00", "latest": null}},
+    {"id": "H02", "mirrors": "X02", "orig": "12:00", "msg": "Main 13:45 tak pahunch jaunga", "gold": {"intent": "REPORT_DELAY", "eta": "13:45", "early": null, "latest": null}},
+    {"id": "H03", "mirrors": "X03", "orig": "17:00", "msg": "ETA shaam 6:30 baje", "gold": {"intent": "REPORT_DELAY", "eta": "18:30", "early": null, "latest": null}},
+    {"id": "H05", "mirrors": "X05", "orig": "14:00", "msg": "15:00 baje dock mil sakta hai kya? Main 14:30 pahunch raha hun", "gold": {"intent": "BOOK", "eta": "14:30", "early": null, "latest": null}},
+    {"id": "H06", "mirrors": "X06", "orig": "10:10", "msg": "Tyre theek ho gaya. 11:10 pahunch sakta hun. Mujhe warehouse se 1:30 se pehle nikalna hai.", "gold": {"intent": "REPORT_DELAY", "eta": "11:10", "early": null, "latest": "13:30"}},
+    {"id": "H09", "mirrors": "X09", "orig": "10:00", "msg": "Main ek ghanta late hun.", "gold": {"intent": "REPORT_DELAY", "eta": "11:00", "early": null, "latest": null}},
+    {"id": "H10", "mirrors": "X10", "orig": "09:00", "msg": "Derh ghanta late", "gold": {"intent": "REPORT_DELAY", "eta": "10:30", "early": null, "latest": null}},
+    {"id": "H11", "mirrors": "X11", "orig": "07:00", "msg": "Do ghante peeche chal raha hun", "gold": {"intent": "REPORT_DELAY", "eta": "09:00", "early": null, "latest": null}},
+    {"id": "H12", "mirrors": "X12", "orig": "11:00", "msg": "Traffic ki wajah se 45 minute late", "gold": {"intent": "REPORT_DELAY", "eta": "11:45", "early": null, "latest": null}},
+    {"id": "H13", "mirrors": "X13", "orig": "14:00", "msg": "aadha ghanta late", "gold": {"intent": "REPORT_DELAY", "eta": "14:30", "early": null, "latest": null}},
+    {"id": "H18", "mirrors": "X18", "orig": "12:00", "msg": "Agar main 12:45 ke aas paas pahunchun to 1 PM ke baad kaunse slot mil sakte hain?", "gold": {"intent": "ASK_OPTIONS", "eta": "12:45", "early": "13:00", "latest": null}},
+    {"id": "H20", "mirrors": "X20", "orig": "17:00", "msg": "7 ke baad koi dock khali hai?", "gold": {"intent": "ASK_OPTIONS", "eta": "orig", "early": "19:00", "latest": null}},
+    {"id": "H22", "mirrors": "X22", "orig": "10:00", "msg": "Jo sabse pehle ka hai wahi book kar do, main 11:00 pahunch raha hun", "gold": {"intent": "BOOK", "eta": "11:00", "early": null, "latest": null}},
+    {"id": "H24", "mirrors": "X24", "orig": "15:00", "msg": "Wahi 16:00 wala slot de do", "gold": {"intent": "BOOK", "eta": "orig", "early": null, "latest": null}},
+    {"id": "H25", "mirrors": "X25", "orig": "11:00", "msg": "Mera 12:00 ka appointment abhi bhi hai na?", "gold": {"intent": "CHECK_STATUS", "eta": "orig", "early": null, "latest": null}},
+    {"id": "H29", "mirrors": "X29", "orig": "15:00", "msg": "Mujhe 18:00 tak khatam karna hi hai", "gold": {"intent": "REPORT_DELAY", "eta": "orig", "early": null, "latest": "18:00"}},
+    {"id": "H32", "mirrors": "X32", "orig": "13:00", "msg": "Kotputli ke paas gaadi kharab ho gayi. 15:30 pahunchunga. 19:00 ke baad shuru nahi kar sakta.", "gold": {"intent": "REPORT_DELAY", "eta": "15:30", "early": null, "latest": null}},
+    {"id": "H33", "mirrors": "X33", "orig": "15:00", "msg": "Tez barish hai, 17:00 pahunch raha hun, 18 ke baad kuch bhi chalega", "gold": {"intent": "ASK_OPTIONS", "eta": "17:00", "early": "18:00", "latest": null}},
+    {"id": "H38", "mirrors": "X38", "orig": "10:00", "msg": "Ek problem ho gayi hai", "gold": {"intent": "UNKNOWN", "eta": "orig", "early": null, "latest": null}},
+    {"id": "H43", "mirrors": "X43", "orig": "10:00", "msg": "Meri gaadi kharab ho gayi hai. Pata nahi kab pahunchunga.", "gold": {"intent": "REPORT_DELAY", "eta": "orig", "early": null, "latest": null}}
+  ]
+}

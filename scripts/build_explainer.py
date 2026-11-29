@@ -82,7 +82,7 @@ COMP = "acompressor=threshold=-18dB:ratio=3:attack=5:release=120"
 I, TP, LRA = -16.0, -1.5, 11.0
 TAIL = 0.8             # silence after each line, so a cut lands in a pause
 FADE = 0.3             # video fade in/out, spent inside that silence
-MAX_LEN = 315
+MAX_LEN = 390        # six minutes, after the evaluation slide was added at the end
 MAX_STRETCH = 2.0      # these are discrete screenshots ~1s apart, so a slow cadence reads
                        # fine; past this it crawls and the last frame is held instead
 
@@ -105,6 +105,12 @@ DEMOS = [
   "And here is the fleet, from the coordinator's desk. One card per truck, worst first. Asked what a truck can get, it reports seventy-nine chains checked. And the window the first driver took is already gone, because both views read one database."),
  ("setuhaul-e2e-05-driver-confirmed", 0,
   "Which brings us back to the driver who started all this. His dashboard no longer warns him: the one o'clock window works, because he is ready at eleven fifty. He asks what the second driver asked and gets a different answer. Confirmed, not waiting. He leaves with a dock he can reach."),
+]
+
+# Spoken after the product, not before it. Numbers only mean something once the viewer has
+# seen the thing work, and the weakest number is the one worth ending on.
+CLOSING = [
+ "So how do we know any of that is true? Feasibility is checked against a S Q L oracle written separately from the engine, over seventy two cases and about sixteen hundred slot decisions. Precision and recall both come back at one. Twenty drivers racing for one slot, ten times over, yield exactly one appointment every time. And a full run of all nine scenarios costs about a tenth of a cent, measured, not projected. But the number worth ending on is the one that fails. Translate the same twenty situations into Hinglish, the way drivers actually write, and accuracy halves, from zero point eight to zero point four five. Half an hour late is read as a full hour. And it never books on a Hindi request at all. That is the right direction to fail, because it also never books one nobody asked for, but it is the honest state of this system today. Every one of those numbers is an experiment in LangSmith, and every one of them reruns with a single command.",
 ]
 
 def dur(p):
@@ -220,6 +226,15 @@ for stem, skip, line in DEMOS:
         "-c:v","libx264","-preset","medium","-pix_fmt","yuv420p","-r","30",
         "-c:a","copy",str(seg)],check=True)
     parts.append(seg); print(f"demo  {stem[:28]:28} video {va:5.1f}s  voice {aa:5.1f}s  x{stretch:.2f}")
+
+for i, line in enumerate(CLOSING, 6):
+    n += 1; m4a = tts(n, line); d = dur(m4a)
+    seg = S/f"{n:02d}.mp4"
+    subprocess.run(["ffmpeg","-y","-v","error","-loop","1","-i",str(CARDS / f"{i:02d}.png"),"-i",str(m4a),
+        "-vf", fade(d),
+        "-c:v","libx264","-preset","medium","-tune","stillimage","-pix_fmt","yuv420p","-r","30",
+        "-t",f"{d:.2f}","-c:a","copy",str(seg)],check=True)
+    parts.append(seg); print(f"closing {i}: {d:5.1f}s")
 
 with open(WORK / "concat.txt", "w") as fh:
     for seg in parts:

@@ -214,3 +214,34 @@ for ttl, sub, body in [
 d.text((72, y + 6), "Everything between them — feasibility, ranking, the booking, the "
                     "scope checks — runs without a model.", font=BODY(22), fill=GREEN)
 save(im, 5)
+
+# ------------------------------------------------- 6. how it is measured, and where it fails
+# This card closes the video rather than opening it, because the honest numbers only mean
+# something once the viewer has seen the product work. The Hinglish column is the point of
+# the slide: it is the weakest result in the project and it is on screen, not buried.
+im = Image.new("RGB", (W, H), INK); d = ImageDraw.Draw(im)
+y = chrome(d, "evaluation", "Measured against oracles, including where it loses", GREEN)
+
+d.text((72, y + 6), "Feasibility is checked against a SQL oracle written separately from the engine, so "
+                    "agreement", font=BODY(20), fill=MUTED)
+d.text((72, y + 32), "rules out transcription errors rather than restating the same opinion twice.",
+       font=BODY(20), fill=MUTED)
+
+node(d, 72, y + 76, 340, 108,
+     ["Feasibility  1.0000", "precision and recall", "72 cases · ~1,600 slot decisions"], GREEN)
+node(d, 442, y + 76, 340, 108,
+     ["Double booking  0", "20 contenders x 10 runs", "one appointment, every time"], GREEN)
+node(d, 812, y + 76, 396, 108,
+     ["Cost  $0.0011", "a full nine-scenario run", "under $0.0001 per exception"], GREEN)
+
+d.text((72, y + 212), "AND WHERE IT FAILS", font=MONO(16), fill=STOP)
+node(d, 72, y + 244, 556, 120,
+     ["Hinglish  0.450", "the same 20 situations, English scores 0.800",
+      "\"aadha ghanta late\" resolves to +60, not +30"], STOP)
+node(d, 652, y + 244, 556, 120,
+     ["BOOK recall  0.000", "it never books on a Hindi request - and never",
+      "books one nobody asked for. It fails safe."], AMBER)
+
+d.text((72, H - 76), "Every number here is an experiment in LangSmith, reproducible with one command.",
+       font=BODY(19), fill=MUTED)
+save(im, 6)

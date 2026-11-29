@@ -167,7 +167,22 @@ python scripts/eval_langsmith.py extraction    # 44 cases, needs Bedrock credent
 python scripts/eval_langsmith.py hinglish      # the 20 mirrored cases
 ```
 
-Datasets and experiments land in the LangSmith project `setuhaul-dock-agent`. The oracle is read
+Datasets and experiments land in the LangSmith project `setuhaul-dock-agent`.
+
+**Public, read-only, no account needed** — the cases and their gold labels:
+
+| dataset | cases | link |
+|---|---|---|
+| Feasibility | 72 | <https://smith.langchain.com/public/32a7b061-cdfe-4c9d-aac6-d4e040c8c5d2/d> |
+| Extraction (English) | 44 | <https://smith.langchain.com/public/6becb81f-d9af-4ba2-b964-0c6648b4f8c5/d> |
+| Extraction (Hinglish) | 20 | <https://smith.langchain.com/public/ee4f2d3d-1a51-4884-b57f-f0879ef7be4f/d> |
+
+Two traces, one of each shape, showing the eleven boxes as a tree with token counts on
+boxes 4 and 11:
+
+- A turn answered automatically — <https://smith.langchain.com/public/27d24201-012c-4b64-b08d-74e4e49aec40/r>
+- A turn routed to a human — <https://smith.langchain.com/public/bca5fc8c-192e-4023-af65-d24259c71fd6/r>
+ The oracle is read
 out of `scripts/eval_feasibility.py` rather than restated, so there is exactly one definition of
 correct. Feasibility reproduced at precision 1.0000 and recall 1.0000 over all 72 cases.
 

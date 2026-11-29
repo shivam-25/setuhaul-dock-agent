@@ -534,6 +534,18 @@ def _trip_alerts(con, d, now, voice="driver"):
                         "body": (f"{who} — dock {d['dock_code']} until "
                                  f"{fmt_hm(d['slot_end'])}.") if ops
                                 else f"Dock {d['dock_code']} until {fmt_hm(d['slot_end'])}."})
+        elif d["appt_status"] == "CONFIRMED":
+            # The design rule was never to say "confirmed" before CONFIRMED, and it held.
+            # The converse was missed: nothing ever said it once the warehouse accepted.
+            # The held warning simply disappeared, so a driver learned the good news only
+            # by noticing the absence of a warning - which is not being told. Placed after
+            # in_window so a window opening now still takes precedence.
+            out.append({"level": "ok", "title": "Confirmed by the warehouse",
+                        "body": (f"{who} — dock {d['dock_code']} {fmt_hm(d['slot_start'])}-"
+                                 f"{fmt_hm(d['slot_end'])} is accepted.") if ops else
+                                (f"The warehouse has accepted dock {d['dock_code']} "
+                                 f"{fmt_hm(d['slot_start'])}-{fmt_hm(d['slot_end'])}. This one "
+                                 f"is a promise - turn up and the dock is yours.")})
     elif d["current_status"] in ("IN_TRANSIT", "WAITING", "ASSIGNED"):
         out.append({"level": "warn", "title": "No dock booked yet",
                     "body": f"{who} is in transit with no appointment." if ops
@@ -753,8 +765,44 @@ def ops_overview(user: dict = Depends(require_role("coordinator", "warehouse")),
 
 @app.post("/api/reset")
 def reset(user: dict = Depends(require_role("coordinator"))):
-    # Destructive, and it had no guard at all: any signed-in driver could wipe the demo.
-    reset_live(); return {"reset": True, "now": DEFAULT_NOW}
+    """Put the demo back to its seeded state.
+
+    Destructive, and it had no guard at all: any signed-in driver could wipe the demo.
+
+    On SQLite this recopies the snapshot. On Postgres it never worked - reset_live() was
+    called unconditionally and tried to mkdir under /var/task, which is read-only on
+    Lambda, so the endpoint had always answered 500 in production. There is no file to
+    recopy there, so the undo is done in SQL: drop what the agent created and restore
+    what it superseded. Both are identifiable, which is why this is possible at all -
+    agent appointments carry an APT- prefix, and anything it replaced was cancelled with
+    REPLACED_BY_REBOOKING rather than deleted.
+    """
+    if not DATABASE_URL:
+        reset_live(); return {"reset": True, "now": DEFAULT_NOW}
+
+    con = db()
+    try:
+        con.execute("BEGIN")
+        # Order matters: the per-slot unique index would reject a restored seed row while
+        # the agent row still holds its slot, so the agent rows go first.
+        n_appt = con.execute(
+            "DELETE FROM appointments WHERE appointment_id LIKE 'APT-%'").rowcount
+        n_restored = con.execute(
+            "UPDATE appointments SET is_current=1, appointment_status='CONFIRMED', "
+            "cancelled_at=NULL, cancellation_reason=NULL "
+            "WHERE cancellation_reason='REPLACED_BY_REBOOKING'").rowcount
+        n_locks = con.execute("DELETE FROM slot_locks").rowcount
+        n_audit = con.execute("DELETE FROM decision_audit").rowcount
+        n_req   = con.execute("DELETE FROM request_log").rowcount
+        con.commit()
+    except Exception:
+        con.rollback(); raise
+    finally:
+        con.close()
+    return {"reset": True, "now": DEFAULT_NOW, "backend": "postgres",
+            "appointments_removed": n_appt, "appointments_restored": n_restored,
+            "locks_cleared": n_locks, "audit_rows_cleared": n_audit,
+            "request_log_cleared": n_req}
 
 @app.get("/api/meta")
 def meta(user: dict = Depends(current_user), ):

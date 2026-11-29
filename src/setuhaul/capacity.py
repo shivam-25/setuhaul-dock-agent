@@ -346,7 +346,16 @@ def pending_acceptances(con) -> list[dict]:
                MIN(sl.slot_start_ts) AS starts, MAX(sl.slot_end_ts) AS ends, a.booked_at,
                s.priority_code, s.required_dock_type, s.expected_unload_min
         FROM appointments a
-        JOIN appointment_slots sl ON sl.slot_id = a.slot_id
+        -- The chain, not just the primary. Overflow rows carry is_current=0 and point back
+        -- at the primary through replaced_appointment_id, so filtering the slot join on
+        -- is_current=1 - as this did - left MIN/MAX looking at exactly one slot and a
+        -- two-hour booking was shown to the warehouse as one hour. The warehouse was
+        -- accepting an hour more than the screen said.
+        JOIN appointments chain
+             ON (chain.appointment_id = a.appointment_id
+                 OR chain.replaced_appointment_id = a.appointment_id)
+            AND chain.appointment_status = 'PENDING_CONFIRMATION'
+        JOIN appointment_slots sl ON sl.slot_id = chain.slot_id
         JOIN docks d       ON d.dock_id = sl.dock_id
         JOIN facilities f  ON f.facility_id = d.facility_id
         JOIN shipments s   ON s.shipment_id = a.shipment_id
@@ -457,7 +466,22 @@ def open_alerts(con, limit: int = 40) -> list[dict]:
                                or (detail.get("rejections") or [{}])[0].get("rule")
                                if isinstance(detail.get("rejections"), list) else None),
                     "route_blocker": detail.get("route_blocker") or detail.get("blocker")})
-    return out
+
+    # Collapse repeats of the same kind for the same shipment, keeping the newest and
+    # counting the rest. A driver in trouble sends three messages, not one, and three
+    # identical ACT NOW rows is how a queue stops being read. The count is kept because
+    # "reported four times" is itself information a coordinator wants.
+    seen: dict[tuple, dict] = {}
+    collapsed = []
+    for a in out:
+        key = (a["kind"], a["shipment_id"])
+        if a["shipment_id"] and key in seen:
+            seen[key]["repeats"] = seen[key].get("repeats", 1) + 1
+            continue
+        a["repeats"] = 1
+        seen[key] = a
+        collapsed.append(a)
+    return collapsed
 
 
 def operations_metrics(con) -> dict:

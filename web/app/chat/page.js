@@ -77,6 +77,10 @@ function ChatInner() {
       const r = await send({ message: m, shipment_id: shipment, thread_id: thread.current });
       setLog((l) => [...l, { who: "them", text: r.reply, route: r.route, ms: r.ms,
                              options: r.options, checks: r.checks }]);
+      // The side panel is a view of the trip, and a booking changes the trip. Without
+      // this it kept saying "No dock booked yet" next to a reply confirming a hold -
+      // the same screen contradicting itself until the driver happened to reload.
+      myTrips().then((d) => setTrips(d.trips)).catch(() => {});
     } catch (e) {
       setLog((l) => [...l, { who: "them", text: `Could not send: ${e.message}`, route: "error" }]);
     } finally { setBusy(false); }

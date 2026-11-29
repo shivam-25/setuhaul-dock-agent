@@ -6,6 +6,12 @@ export const API = "";
 async function j(path, opts) {
   const r = await fetch(`${API}${path}`, {
     ...opts,
+    // Every endpoint behind this helper returns live operational state - who holds which
+    // dock, right now. None of it may be served from the browser cache. Without this the
+    // post-booking refetch of /api/me/trips replayed the response from before the
+    // booking, so the panel sat there saying "No dock booked yet" beside a reply saying
+    // the dock was held. The refetch was firing correctly; the browser was answering it.
+    cache: "no-store",
     credentials: "same-origin",
     headers: { "content-type": "application/json", ...(opts?.headers || {}) },
   });

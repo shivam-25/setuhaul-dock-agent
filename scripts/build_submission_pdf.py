@@ -20,7 +20,7 @@ OUT  = ROOT / "docs" / "SetuHaul-Submission.pdf"
 
 REPO = "https://github.com/shivam-25/setuhaul-dock-agent"
 APP  = "https://setuhaul-dock-desk.vercel.app"
-VID  = "https://youtu.be/-l4loTwABTo"
+VID  = "https://youtu.be/6NPteyE0b8s"
 BLOB = REPO + "/blob/master/"
 
 def L(path, label=None):

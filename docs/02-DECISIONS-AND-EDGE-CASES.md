@@ -260,6 +260,35 @@ environment, so two warm containers held two different database files and could 
 the same slot twice. No Lambda setting fixes that; reserved concurrency caps simultaneous
 executions, not the number of warm environments. One shared Postgres does.
 
+**The same index also refused a booking it should have allowed.** A booking longer than one
+slot is written as a chain: a primary row plus an `-O1` overflow row for the second hour.
+When the warehouse accepted, `decide_appointment` moved the whole chain with one UPDATE -
+correct - but set `is_current=1` on every row it touched. The other rule the snapshot
+enforces is one current active appointment per shipment, so the index refused the write, the
+transaction rolled back, and `/api/decide` answered 500.
+
+Accepting a one-hour booking worked throughout. Only a booking spanning two slots failed, so
+the defect was selective in the worst possible way: the heavier the load, the longer the
+unload, the more likely the chain - it turned away precisely the 21-tonne critical freight
+that can least afford it. Every test exercised the one-hour case, which is the case that
+worked. Found by clicking Accept on a real two-hour hold while recording the demo. The fix
+sets `is_current` on the primary row only; rejection is unchanged, every row goes to 0.
+
+### Beyond the brief's thirteen: who may see which docks
+`/api/ops/overview` was scoped by facility; `/api/board` was not. Signed in to Jaipur, the
+warehouse overview answered six docks and the dock board beside it answered nine - Gurugram's
+three included, with the shipment id in every occupied cell. Two screens in one session
+disagreed about what that account could see, and the board was the one that was wrong.
+
+Noticed while recording the warehouse segment, which is narrated on the claim that the view
+is scoped. The board now filters on the caller's `facility_id` for the warehouse role and
+not at all for a coordinator, which is the same shape `/api/ops/overview` already used.
+
+The first fix shipped a 500 of its own. `WHERE (? IS NULL OR d.facility_id = ?)` is valid
+SQLite and fails on Postgres, which cannot infer a type for an untyped NULL parameter - so it
+broke exactly the coordinator case that passes no facility. The clause is built rather than
+parameterised now. Verified: coordinator 9 docks across both facilities, Jaipur 6, Gurugram 3.
+
 ---
 
 ## PART 2 — DEFECTS FOUND IN THE DATA (each provable by query)

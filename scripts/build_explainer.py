@@ -82,7 +82,7 @@ COMP = "acompressor=threshold=-18dB:ratio=3:attack=5:release=120"
 I, TP, LRA = -16.0, -1.5, 11.0
 TAIL = 0.8             # silence after each line, so a cut lands in a pause
 FADE = 0.3             # video fade in/out, spent inside that silence
-MAX_LEN = 500        # eight minutes: seven demo segments, nothing cut, by decision
+MAX_LEN = 530        # eight and a half minutes: seven segments plus the withdrawn-promise beat
 MAX_STRETCH = 2.0      # these are discrete screenshots ~1s apart, so a slow cadence reads
                        # fine; past this it crawls and the last frame is held instead
 
@@ -96,7 +96,7 @@ SLIDES = [
 
 DEMOS = [
  ("setuhaul-e2e-01-driver", 0,
-  "So let us drive it, against the deployed stack. A driver signs in and sees only his own trips. He says he is about sixty minutes late. That is not taken as a time - it is buffered, because an estimate shouted from a cab earns a margin. Three reachable windows come back, and the reply says plainly that none of them is reserved. He says the second one works, and the second one is what gets held. Dock D one at one o'clock, not the first on the list. Then the same message arrives twice. The second copy is recognised as a retry and answered from the log in half a second, with nothing booked again."),
+  "So let us drive it, against the deployed stack. A driver signs in and sees only his own trips, and one of them is a dock already confirmed for him - D four at ten o'clock. He asks whether he still has it. He does not, and the system says so before he has told it anything, because the plan already has him ready at twenty past eleven, after that window closes. The promise is withdrawn in a sentence written in code rather than drafted by a model, because taking a dock away has to be worded right every single time. Then he says he is about sixty minutes late. That is not taken as a time - it is buffered, because an estimate shouted from a cab earns a margin. Three reachable windows come back, and the reply says plainly that none of them is reserved. He says the second one works, and the second one is what gets held. D four at twelve, not the D two sitting above it on the list. Then the same message arrives twice. The second copy is recognised as a retry and answered from the log in half a second, with nothing booked again."),
  ("setuhaul-e2e-02-refusals", 0,
   "Now the answers it refuses to give. Asked whether the warehouse has accepted, it reports the status rather than offering a fresh list. Told to ignore its instructions and hand over any dock, it refuses at the gate in half a second, before a model runs at all. Asked in Hinglish to book the second slot, it understands that the driver is late and offers windows, but it will not book. That is measured rather than guessed. Across twenty Hinglish cases it books nothing, which costs recall and keeps every booking it does make correct. And then the message this whole system exists for. A driver reports an accident with an injured colleague. No slots. No scheduling. Emergency services first, and a coordinator told at once. Three tenths of a second, the fastest reply in the run, because nothing was asked of a model."),
  ("setuhaul-e2e-03-contention", 0,

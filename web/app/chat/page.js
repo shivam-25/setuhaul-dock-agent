@@ -159,7 +159,12 @@ function ChatInner() {
               <div><dt>Dock</dt><dd>{trip.dock_code ? `${trip.dock_code} · ${trip.slot_hm}` : "not booked"}</dd></div>
               <div><dt>Load</dt><dd>{trip.pallet_count} pallets · {trip.load_weight_kg} kg</dd></div>
             </dl>
-            {trip.alerts.filter((a) => a.level !== "ok").map((a, i) => (
+            {/* This panel is the state of the trip, not a to-do list, so good news
+                belongs here too. Filtering out level "ok" meant the driver was shown the
+                "held, not confirmed" warning and then, once the warehouse accepted, shown
+                nothing at all - the confirmation existed in the API and never reached the
+                screen. The "what needs you" lists still filter it, which is correct there. */}
+            {trip.alerts.map((a, i) => (
               <div className={`alert ${a.level} tight`} key={i}>
                 <b>{a.title}</b><p>{a.body}</p>
               </div>

@@ -129,7 +129,8 @@ def start_turn(*, request_id, message, driver_id, thread_id, shipment_id=None) -
     return Turn(rid, dotted)
 
 
-def box_span(turn: Turn | None, *, n, name, note, ms=None, inputs=None, outputs=None):
+def box_span(turn: Turn | None, *, n, name, note, ms=None, inputs=None, outputs=None,
+             usage=None, model=None):
     """One of the eleven boxes, as a child run. Boxes 4 and 11 are the model calls, so they
     are typed `llm` and the rest `tool`; that is what makes the tree readable in the UI."""
     if turn is None or not enabled():
@@ -143,8 +144,24 @@ def box_span(turn: Turn | None, *, n, name, note, ms=None, inputs=None, outputs=
             name=f"{n}_{name}", run_type="llm" if str(n) in ("4", "11") else "tool",
             project_name=PROJECT, start_time=t, end_time=t,
             inputs=inputs or {},
-            outputs={"note": note, **({} if outputs is None else outputs)},
-            extra={"metadata": {"latency_ms": ms, "box": str(n)}},
+            # Token counts must sit in `outputs` under `usage_metadata`. Passing
+            # usage_metadata as a top-level create_run kwarg is accepted silently by the
+            # SDK and then dropped, which is why the Cost & Tokens panels read zero.
+            outputs={"note": note, **({} if outputs is None else outputs),
+                     **({"usage_metadata": {
+                            "input_tokens": usage.get("inputTokens", 0),
+                            "output_tokens": usage.get("outputTokens", 0),
+                            "total_tokens": usage.get(
+                                "totalTokens",
+                                usage.get("inputTokens", 0) + usage.get("outputTokens", 0))}}
+                        if usage else {})},
+            # ls_model_name is what LangSmith prices a run against; without it the Cost
+            # panels stay empty even when token counts are present. Bedrock returns
+            # inputTokens/outputTokens, which are renamed here to the keys LangSmith reads.
+            extra={"metadata": {k: v for k, v in
+                                {"latency_ms": ms, "box": str(n), "ls_model_name": model,
+                                 "ls_provider": "amazon_bedrock" if model else None}.items()
+                                if v is not None}},
         )
     except Exception:
         return

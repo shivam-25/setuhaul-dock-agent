@@ -243,19 +243,22 @@ def output_checks(reply: str, options: list, status: str, held_slot_labels: set)
             fails.append(f"C9 offered a slot starting {st} without naming the time")
     return fails
 
-def draft_reply(context: str, options: list, status: str) -> tuple[str, int, list[str]]:
+def draft_reply(context: str, options: list, status: str) -> tuple[str, int, list[str], dict]:
     opt_txt = "\n".join(f"- {o.dock_code} {o.start:%H:%M} to {o.end:%H:%M}" for o in options) or "(none)"
     r, ms = _converse(MODEL_FAST, prompts.REPLY_SYSTEM,
         [{"role": "user", "content": [{"text": f"SITUATION:\n{context}\n\nOPTIONS:\n{opt_txt}\n\n"
                                                f"BOOKING STATUS: {status}\n\nWrite the driver's message."}]}])
     text = "".join(b.get("text", "") for b in r["output"]["message"]["content"]).strip()
-    return text, ms, output_checks(text, options, status, set())
+    # usage is returned so the reply box can be costed too; without it half the model spend
+    # is invisible in the trace, and box 11 runs on every turn that reaches it.
+    return text, ms, output_checks(text, options, status, set()), r.get("usage", {})
 
-def clarify(question_about: str, message: str) -> tuple[str, int]:
+def clarify(question_about: str, message: str) -> tuple[str, int, dict]:
     r, ms = _converse(MODEL_FAST, prompts.CLARIFY_SYSTEM,
         [{"role": "user", "content": [{"text": f"The driver wrote: {message}\n\n"
                                                f"You need to know: {question_about}"}]}], max_tokens=120)
-    return "".join(b.get("text","") for b in r["output"]["message"]["content"]).strip(), ms
+    return ("".join(b.get("text","") for b in r["output"]["message"]["content"]).strip(),
+            ms, r.get("usage", {}))
 
 
 # ---------------------------------------------------------------- the pipeline
@@ -467,8 +470,8 @@ def handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent_
         tracing.reset_current_trace(token)
         raise
     for b in rec.get("boxes", []):
-        tracing.box_span(turn, n=b.get("n"), name=b.get("name"),
-                         note=b.get("note"), ms=b.get("ms"))
+        tracing.box_span(turn, n=b.get("n"), name=b.get("name"), note=b.get("note"),
+                         ms=b.get("ms"), usage=b.get("usage"), model=b.get("model"))
     tracing.end_turn(turn, route=rec.get("route"), reply=rec.get("reply"),
                      boxes=rec.get("boxes"), request_id=rec.get("request_id"))
     tracing.reset_current_trace(token)
@@ -482,8 +485,12 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
     rid = f"REQ-{uuid.uuid4().hex[:8]}"
     rec = {"request_id": rid, "driver_id": driver_id, "thread_id": thread_id,
            "message": message, "boxes": [], "route": None, "reply": None, "t0": time.time()}
-    def box(n, name, note, ms=None):
-        rec["boxes"].append({"n": n, "name": name, "note": note, "ms": ms})
+    def box(n, name, note, ms=None, usage=None, model=None):
+        # usage/model are carried only for the two model boxes. Without them LangSmith has
+        # no token counts and its Cost & Tokens panels stay empty, which makes a traced
+        # system look cheaper than it is rather than showing what it actually spent.
+        rec["boxes"].append({"n": n, "name": name, "note": note, "ms": ms,
+                             "usage": usage, "model": model})
 
     masked, flags = screen(message)
     box(2, "screen", "clean" if not flags else ", ".join(flags))
@@ -532,8 +539,8 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
         if len(rows) > 1:
             opts = ", ".join(f"{r[0]} to {r[1]} ({dt_(r[2]):%H:%M})" for r in rows)
             box(5, "resolve", f"AMBIGUOUS - {len(rows)} active shipments: {opts}")
-            q, ms = clarify(f"which of these two trips they mean: {opts}", masked)
-            box(11, "clarify", "asked which shipment", ms)
+            q, ms, usage_c = clarify(f"which of these two trips they mean: {opts}", masked)
+            box(11, "clarify", "asked which shipment", ms, usage=usage_c, model=MODEL_FAST)
             rec["route"] = "ask"; rec["reply"] = q
             audit(con, request_id=rid, box="5", decision="ambiguous_shipment",
                   thread_id=thread_id, detail={"candidates": [r[0] for r in rows]}, now=now)
@@ -551,7 +558,8 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
     facts, ms, usage = extract(masked, plan)
     box(4, "extract", f"intent={facts.get('intent')} "
         f"eta={facts.get('declared_eta_time') or facts.get('relative_delay_min')} "
-        f"early={facts.get('earliest_acceptable_time')} latest={facts.get('latest_finish_time')}", ms)
+        f"early={facts.get('earliest_acceptable_time')} latest={facts.get('latest_finish_time')}",
+        ms, usage=usage, model=MODEL_FAST)
 
     orig = con.execute("SELECT original_eta_ts FROM shipments WHERE shipment_id=?",
                        (shipment_id,)).fetchone()[0]
@@ -574,10 +582,10 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
     if early is not None and latest is not None and latest <= early:
         box(6, "eta", f"contradictory window: not before {early:%H:%M}, finished by "
                       f"{latest:%H:%M}")
-        q, ms = clarify(f"which of these two is right, since they cannot both be - they want "
+        q, ms, usage_c = clarify(f"which of these two is right, since they cannot both be - they want "
                         f"a slot no earlier than {early:%H:%M}, but also to finish unloading "
                         f"by {latest:%H:%M}", masked)
-        box(11, "clarify", "asked which limit is real", ms)
+        box(11, "clarify", "asked which limit is real", ms, usage=usage_c, model=MODEL_FAST)
         rec["route"] = "ask"; rec["reply"] = q
         audit(con, request_id=rid, box="6", decision="contradictory_window",
               shipment_id=shipment_id, thread_id=thread_id,
@@ -670,9 +678,9 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
         # The model could not tell what was being asked and the message carries no facts.
         # Dumping three slots at it is how "Am I free now" got an options list.
         box(7, "route", "intent UNKNOWN and no facts stated - asking rather than offering")
-        q, ms = clarify("whether they want to see options, book a slot, or check the booking "
+        q, ms, usage_c = clarify("whether they want to see options, book a slot, or check the booking "
                         "they already have", masked)
-        box(11, "clarify", "asked what they need", ms)
+        box(11, "clarify", "asked what they need", ms, usage=usage_c, model=MODEL_FAST)
         rec["route"] = "ask"; rec["reply"] = q
         audit(con, request_id=rid, box="7", decision="asked_intent", shipment_id=shipment_id,
               thread_id=thread_id, now=now)
@@ -788,8 +796,8 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
                 f"I am not holding a slot for you at the moment.", 0, [])
             box(11, "reply", "lapsed commitment; fixed text, no model")
         else:
-            text, ms, fails = draft_reply(ctxt, opts, status)
-            box(11, "reply", f"status answer; checks {'passed' if not fails else fails}", ms)
+            text, ms, fails, usage11 = draft_reply(ctxt, opts, status)
+            box(11, "reply", f"status answer; checks {'passed' if not fails else fails}", ms, usage=usage11, model=MODEL_FAST)
         rec["route"] = "human" if (fails or status == "LAPSED") else "auto"
         rec["reply"] = text if not fails else ("I've passed this to a SetuHaul coordinator so you "
                                                "get an accurate answer rather than a guess.")
@@ -837,14 +845,14 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
         rec["escalation"] = esc
         box(8, "rank", "nothing to rank")
         blockers = "; ".join(r["example"] for r in esc["rejections"][:3])
-        text, ms, fails = draft_reply(
+        text, ms, fails, usage11 = draft_reply(
             f"There is NO slot we can offer {shipment_id} tonight and nothing is pending or being "
             f"held. Every option was ruled out: {blockers}. A SetuHaul coordinator now owns this "
             f"case (reference {esc['escalation_id']}) and will contact the driver directly. "
             f"Tell the driver plainly that we cannot give a time, say why in one short phrase, "
             f"and say a person will call. Do not imply anything is being arranged automatically.",
             [], "ESCALATED")
-        box(11, "reply", f"escalated; checks {'passed' if not fails else fails}", ms)
+        box(11, "reply", f"escalated; checks {'passed' if not fails else fails}", ms, usage=usage11, model=MODEL_FAST)
         rec["route"] = "human"; rec["reply"] = text; rec["checks"] = fails
         audit(con, request_id=rid, box="7", decision="escalated", shipment_id=shipment_id,
               thread_id=thread_id, detail=esc, now=now)
@@ -909,8 +917,8 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
                 box(10, "commit", f"lost the race: {e}")
                 ctxt = "That slot went while we were talking. Offer the next one."
 
-    text, ms, fails = draft_reply(ctxt, shown, status)
-    box(11, "reply", f"checks {'passed' if not fails else 'FAILED ' + str(fails)}", ms)
+    text, ms, fails, usage11 = draft_reply(ctxt, shown, status)
+    box(11, "reply", f"checks {'passed' if not fails else 'FAILED ' + str(fails)}", ms, usage=usage11, model=MODEL_FAST)
     if fails:
         rec["route"] = "human"
         rec["reply"] = ("I've passed this to a SetuHaul coordinator to answer, so you get an "

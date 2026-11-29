@@ -98,6 +98,48 @@ enforced server-side from the token, never from a request parameter.
   VERIFY: run one scenario, then find that same turn in LangSmith AND in decision_audit
   AND in CloudWatch. Three views of one event is the thing to demo.
 
+### B8a. Finding the logs in the console (click paths, not deep links)
+
+Deep links into the CloudWatch console encode the log group name twice
+(`$252Faws$252Flambda$252F...`) and break often. Navigate instead. Region must read
+**Asia Pacific (Sydney) ap-southeast-2** in the top-right picker before anything else;
+the wrong region is the usual reason a log group looks missing.
+
+**Lambda invocation logs**
+1. Console search bar -> **CloudWatch** -> left nav **Logs** -> **Log groups**
+2. Filter box: type `setuhaul`
+3. Open **/aws/lambda/setuhaul-dock-agent**
+4. **Log streams** are newest-first; one stream is one execution environment, so a cold
+   start opens a new stream. Click the top one to read the most recent turn.
+
+**Watch a turn arrive live** (the better demo)
+CloudWatch -> **Logs** -> **Live Tail** -> Select log group `/aws/lambda/setuhaul-dock-agent`
+-> **Start**. Then send a message in the app and the invocation appears within a second.
+
+**Query across invocations**
+CloudWatch -> **Logs Insights** -> pick `/aws/lambda/setuhaul-dock-agent` -> run:
+
+    fields @timestamp, @message
+    | filter @message like /REQ-/
+    | sort @timestamp desc
+    | limit 50
+
+Duration, cold starts and billed time come from the `REPORT` line:
+
+    fields @timestamp, @duration, @billedDuration, @maxMemoryUsed, @initDuration
+    | filter @type = "REPORT"
+    | sort @timestamp desc
+
+**Invocation and error counts**
+Console -> **Lambda** -> Functions -> **setuhaul-dock-agent** -> **Monitor** tab. Invocations,
+duration, error count and throttles are there as CloudWatch metrics with no query to write.
+
+**There is no pipeline to look at.** There is no CodePipeline, CodeBuild or CodeDeploy in
+this account for this project. Deployment is `deploy/build.sh` followed by
+`aws lambda update-function-code`, run by hand, and the web interface deploys from git on
+Vercel. The Pipelines console will be empty, and that is the honest answer rather than a
+missing screenshot.
+
 ### B9. Teardown (do not skip)
   Delete the AgentCore runtime, the ECR image, the RDS instance (if created), the NAT
   gateway if any. NAT and RDS are the only things that cost real money when idle.

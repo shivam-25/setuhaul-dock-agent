@@ -10,10 +10,31 @@ const hm = (t) => (t || "").slice(11, 16);
 export default function Board() {
   const { user } = useSession();
   const [rows, setRows] = useState([]);
+  const [now, setNow] = useState(null);
   const [err, setErr] = useState(null);
+
+  // A hold lives for 120 seconds. A board fetched once can show that a slot is held but
+  // never that the hold lapsed, which makes the middle state look permanent and hides the
+  // only thing it is there to do. Polling is what turns HELD from a label into a state you
+  // can watch expire.
   useEffect(() => {
-    if (user && user.role !== "driver") board().then(setRows).catch((e) => setErr(String(e)));
+    if (!user || user.role === "driver") return;
+    let alive = true;
+    const pull = () => board()
+      .then((d) => { if (alive) { setRows(d.slots || []); setNow(d.now); } })
+      .catch((e) => alive && setErr(String(e)));
+    pull();
+    const t = setInterval(pull, 2000);
+    return () => { alive = false; clearInterval(t); };
   }, [user]);
+
+  // Counted against the service clock the API echoes back, not the browser's: the demo runs
+  // on a fixed 4 Aug 2026 clock, so Date.now() would report every hold as decades expired.
+  const secsLeft = (until) => {
+    if (!until || !now) return null;
+    const ms = new Date(until).getTime() - new Date(now).getTime();
+    return ms > 0 ? Math.ceil(ms / 1000) : null;
+  };
 
   // The board is a grid, not a list. A search collapses it to the matching slots AND
   // their time columns together, so what is left is a found-location view rather than a
@@ -47,7 +68,10 @@ export default function Board() {
     if (!r) return { cls: "c-none", txt: "" };
     if (r.outage) return { cls: "c-out", txt: r.outage.split(",")[0].slice(0, 8) };
     if (r.appt_status) return { cls: "c-booked", txt: r.appt_shipment?.slice(-4) || "booked" };
-    if (r.held_by) return { cls: "c-held", txt: "held" };
+    if (r.held_by) {
+      const left = secsLeft(r.held_until);
+      return { cls: "c-held", txt: left ? `${left}s` : "held" };
+    }
     if (r.slot_status === "OPEN") return { cls: "c-open", txt: "open" };
     return { cls: "c-none", txt: r.slot_status?.slice(0, 6).toLowerCase() || "" };
   };
@@ -61,8 +85,20 @@ export default function Board() {
 
       <Toolbar ctl={tc} noun="slots" placeholder="Search dock, shipment, status…" />
 
+      {/* The brief's figure is two conversations reading one open slot and both being told
+          yes. HELD is the state that makes that impossible, so the board names the three
+          states rather than leaving a coordinator to infer them from colours. */}
+      <p className="note">
+        Three states, not two. <b>OPEN</b> — no claim. <b>HELD</b> — one thread owns it for
+        120 seconds and no other driver is shown it; the cell counts down. <b>BOOKED</b> — an
+        active appointment exists. A hold is real capacity removal, not a label: it is what
+        stops the same slot being offered twice while a driver decides.
+        {now && <> Service clock <span className="mono">{now.slice(11, 16)}</span>, refreshing
+        every 2s.</>}
+      </p>
+
       <div className="legend">
-        {[["open", "var(--ok)"], ["held for 120s", "var(--hold)"],
+        {[["open", "var(--ok)"], ["held — seconds remaining", "var(--hold)"],
           ["booked", "var(--booked)"], ["dock down or blocked", "var(--out)"]].map(([l, c]) => (
           <span key={l}><i style={{ background: c }} />{l}</span>))}
       </div>

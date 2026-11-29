@@ -258,6 +258,13 @@ def board(user: dict = Depends(require_role("coordinator","warehouse")), now: st
                  LIMIT 1) AS appt_shipment,
                (SELECT l.thread_id FROM slot_locks l
                  WHERE l.slot_id = s.slot_id AND l.held_until > ?) AS held_by,
+               -- The board used to say "held" without saying for how much longer, so a
+               -- coordinator could not tell a hold about to lapse from one just taken.
+               -- The expiry is what makes the middle state legible on screen.
+               (SELECT l.held_until FROM slot_locks l
+                 WHERE l.slot_id = s.slot_id AND l.held_until > ?) AS held_until,
+               (SELECT l.shipment_id FROM slot_locks l
+                 WHERE l.slot_id = s.slot_id AND l.held_until > ?) AS held_for,
                (SELECT GROUP_CONCAT(e.event_type) FROM dock_status_events e
                  WHERE e.dock_id = d.dock_id
                    AND e.event_start_ts < s.slot_end_ts AND e.event_end_ts > s.slot_start_ts) AS outage
@@ -265,9 +272,12 @@ def board(user: dict = Depends(require_role("coordinator","warehouse")), now: st
         JOIN docks d ON d.dock_id = s.dock_id
         JOIN facilities f ON f.facility_id = d.facility_id
         ORDER BY f.facility_id, d.dock_code, s.slot_start_ts""",
-        (now or DEFAULT_NOW,)).fetchall()
+        (now or DEFAULT_NOW,) * 3).fetchall()
     con.close()
-    return [dict(r) for r in rows]
+    # `now` is echoed back so the browser counts down against the service's clock, not the
+    # laptop's. The demo runs on a fixed 4 Aug 2026 clock; a client-side Date.now() would
+    # make every hold look decades expired.
+    return {"now": now or DEFAULT_NOW, "slots": [dict(r) for r in rows]}
 
 @app.get("/api/audit")
 def audit(limit: int = 60, user: dict = Depends(current_user)):

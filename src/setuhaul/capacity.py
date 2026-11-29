@@ -397,12 +397,19 @@ def decide_appointment(con, appointment_id: str, *, accept: bool, actor: str,
         con.execute("BEGIN IMMEDIATE")
         cur = con.execute(
             "UPDATE appointments SET appointment_status=?, confirmed_at=?, cancelled_at=?, "
-            "cancellation_reason=?, warehouse_confirmation_ref=?, is_current=?, updated_at=? "
+            "cancellation_reason=?, warehouse_confirmation_ref=?, "
+            # Only the PRIMARY row of a chain may be current. Setting is_current=1 on every
+            # row accepted a one-hour booking fine and threw on a two-hour one: the second
+            # hour is a separate row, and the partial unique index allows exactly one current
+            # active appointment per shipment, so the index refused the write and the accept
+            # answered 500. The heavier the load, the more likely the booking spans two slots,
+            # so this failed precisely on the trucks that can least afford it.
+            "is_current=CASE WHEN appointment_id=? THEN ? ELSE 0 END, updated_at=? "
             "WHERE (appointment_id=? OR appointment_id LIKE ?) "
             "  AND appointment_status='PENDING_CONFIRMATION'",
             (new, ts(now) if accept else None, None if accept else ts(now),
              None if accept else (reason or "WAREHOUSE_REJECTED"), ref,
-             1 if accept else 0, ts(now), *ids))
+             appointment_id, 1 if accept else 0, ts(now), *ids))
         if cur.rowcount == 0:
             con.rollback()
             return {"ok": False, "error": "status changed under us; nothing updated",

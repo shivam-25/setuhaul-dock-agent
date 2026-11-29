@@ -6,6 +6,7 @@ import os
 import boto3
 from botocore.config import Config
 from . import prompts
+from . import tracing
 from .capacity import (Ctx, dt_, ts, CONFIDENCE_BUFFER_MIN, candidates, feasible,
                        rank_options, claim, commit_booking, LostRace, audit, ACTIVE,
                        priority_gate, POLICY_VERSION, apply_arrival,
@@ -447,6 +448,36 @@ def remember_turn(con, *, shipment_id, driver_id, thread_id, facts, eta, conf,
         return False
 
 def handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent_override=None):
+    """One driver turn through all eleven boxes. Returns a transcript record.
+
+    This is a tracing wrapper around the real implementation. It exists because `_handle`
+    has ten return points, all of which already record the turn into `rec["boxes"]`, so
+    the whole tree can be replayed to LangSmith from one place afterwards rather than by
+    editing ten returns and risking the control flow. With no LANGSMITH_API_KEY every call
+    below is a no-op and this costs one function call.
+    """
+    turn = tracing.start_turn(request_id=None, message=message, driver_id=driver_id,
+                              thread_id=thread_id, shipment_id=shipment_id)
+    token = tracing.set_current_trace(turn.trace_id if turn else None)
+    try:
+        rec = _handle(con, message=message, driver_id=driver_id, thread_id=thread_id,
+                      now=now, shipment_id=shipment_id, intent_override=intent_override)
+    except Exception as e:
+        tracing.end_turn(turn, error=f"{type(e).__name__}: {e}")
+        tracing.reset_current_trace(token)
+        raise
+    for b in rec.get("boxes", []):
+        tracing.box_span(turn, n=b.get("n"), name=b.get("name"),
+                         note=b.get("note"), ms=b.get("ms"))
+    tracing.end_turn(turn, route=rec.get("route"), reply=rec.get("reply"),
+                     boxes=rec.get("boxes"), request_id=rec.get("request_id"))
+    tracing.reset_current_trace(token)
+    if turn is not None:
+        rec["trace_id"] = turn.trace_id
+    return rec
+
+
+def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent_override=None):
     """One driver turn through all eleven boxes. Returns a transcript record."""
     rid = f"REQ-{uuid.uuid4().hex[:8]}"
     rec = {"request_id": rid, "driver_id": driver_id, "thread_id": thread_id,

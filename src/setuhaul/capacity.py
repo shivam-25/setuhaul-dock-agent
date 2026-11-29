@@ -325,10 +325,13 @@ def commit_booking(con, ctx: Ctx, cand: Candidate, now: datetime) -> tuple[str, 
 
 def audit(con, *, request_id, box, decision, thread_id=None, shipment_id=None,
           actor="agent", detail=None, latency_ms=None, now=None):
+    from .tracing import current_trace_id      # local import: capacity must not depend on tracing
     con.execute("""INSERT INTO decision_audit(ts,request_id,thread_id,shipment_id,actor,box,
-                   decision,detail_json,policy_version,latency_ms) VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                   decision,detail_json,policy_version,latency_ms,trace_id)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                 (ts(now or datetime.now()), request_id, thread_id, shipment_id, actor, box,
-                 decision, json.dumps(detail) if detail else None, POLICY_VERSION, latency_ms))
+                 decision, json.dumps(detail) if detail else None, POLICY_VERSION, latency_ms,
+                 current_trace_id()))
     con.commit()
 
 # ---------------------------------------------------------------- the warehouse side

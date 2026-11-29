@@ -34,7 +34,10 @@ CREATE TABLE IF NOT EXISTS decision_audit (
     decision       TEXT NOT NULL,
     detail_json    TEXT,
     policy_version TEXT NOT NULL,
-    latency_ms     INTEGER
+    latency_ms     INTEGER,
+    -- Links the row to the LangSmith turn that produced it. NULL when tracing
+    -- is off, which is the deployed default.
+    trace_id       TEXT
 );
 
 -- Box 3. A repeated message replays its previous outcome instead of acting twice.

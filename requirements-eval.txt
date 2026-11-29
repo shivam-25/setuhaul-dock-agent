@@ -1,0 +1,4 @@
+# Evaluation and tracing only. The agent and the deployed Lambda do not import these:
+# src/setuhaul/tracing.py degrades to a no-op when langsmith is absent or unconfigured,
+# which is why this is a separate file from the runtime bundle.
+langsmith==0.16.2

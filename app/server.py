@@ -316,12 +316,15 @@ def history(limit: int = 40, user: dict = Depends(current_user)):
     if user["role"] != "driver":
         return []
     con = db()
+    # Newest first in SQL, oldest first on screen. ORDER BY logged_at ASC with a LIMIT
+    # takes the oldest rows, so a driver past the limit would have been shown their first
+    # forty turns forever and never the conversation they are actually having.
     rows = con.execute(
         "SELECT message, reply, route, handled_at, shipment_id FROM request_log "
-        "WHERE driver_id=? AND message IS NOT NULL ORDER BY logged_at ASC "
+        "WHERE driver_id=? AND message IS NOT NULL ORDER BY logged_at DESC "
         "LIMIT ?", (user["driver_id"], limit)).fetchall()
     con.close()
-    return [dict(r) for r in rows]
+    return [dict(r) for r in reversed(rows)]
 
 
 class Decision(BaseModel):

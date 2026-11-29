@@ -244,8 +244,22 @@ def why(shipment_id: str, now: str | None = None, user: dict = Depends(current_u
 
 @app.get("/api/board")
 def board(user: dict = Depends(require_role("coordinator","warehouse")), now: str | None = None):
+    """The whole day on every dock the caller is entitled to see.
+
+    Scoped like /api/ops/overview is, and for the same reason. This endpoint was not: a
+    warehouse operator signed in to Jaipur was served Gurugram's docks too, with the
+    shipment id sitting in every occupied cell. The overview beside it already answered
+    six docks for the same person, so the two screens disagreed about what that account
+    was allowed to see - and the board was the one that was wrong.
+    """
+    fac = user.get("facility_id") if user["role"] == "warehouse" else None
+    # The clause is built rather than parameterised with a NULL. "WHERE (? IS NULL OR
+    # d.facility_id = ?)" is valid SQLite and fails on Postgres, which cannot infer a type
+    # for an untyped NULL parameter and answers 500 for exactly the coordinator case that
+    # has no facility. /api/ops/overview already builds its filter this way.
+    fac_where = "WHERE d.facility_id = ?" if fac else ""
     con = db()
-    rows = con.execute("""
+    rows = con.execute(f"""
         SELECT f.facility_id, d.dock_code, d.dock_type, s.slot_id, s.slot_start_ts, s.slot_end_ts,
                s.slot_status,
                (SELECT a.appointment_status FROM appointments a
@@ -271,8 +285,9 @@ def board(user: dict = Depends(require_role("coordinator","warehouse")), now: st
         FROM appointment_slots s
         JOIN docks d ON d.dock_id = s.dock_id
         JOIN facilities f ON f.facility_id = d.facility_id
+        {fac_where}
         ORDER BY f.facility_id, d.dock_code, s.slot_start_ts""",
-        (now or DEFAULT_NOW,) * 3).fetchall()
+        ((now or DEFAULT_NOW,) * 3) + ((fac,) if fac else ())).fetchall()
     con.close()
     # `now` is echoed back so the browser counts down against the service's clock, not the
     # laptop's. The demo runs on a fixed 4 Aug 2026 clock; a client-side Date.now() would

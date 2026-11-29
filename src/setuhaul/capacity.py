@@ -419,6 +419,8 @@ def decide_appointment(con, appointment_id: str, *, accept: bool, actor: str,
 # Derived from the append-only audit rather than a second table, so the alert list cannot
 # drift from what actually happened.
 ALERT_KINDS = {
+    # Top of the list because it outranks every scheduling concern below it.
+    "escalated_safety_incident": ("SAFETY - driver reported harm", "critical"),
     "escalated":            ("no slot exists",        "high"),
     "contradictory_window": ("driver limits clash",   "medium"),
     "refused_injection":    ("message refused",       "medium"),
@@ -432,7 +434,8 @@ def open_alerts(con, limit: int = 40) -> list[dict]:
         "SELECT audit_id, ts, decision, shipment_id, thread_id, detail_json, actor "
         "FROM decision_audit "
         "WHERE decision IN ('escalated','contradictory_window','refused_injection',"
-        "                   'ambiguous_shipment','asked_intent') "
+        "                   'ambiguous_shipment','asked_intent',"
+        "                   'escalated_safety_incident') "
         "ORDER BY audit_id DESC LIMIT ?", (limit,)).fetchall()
     out = []
     for r in rows:

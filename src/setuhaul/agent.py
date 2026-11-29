@@ -37,12 +37,27 @@ _INJECTION = re.compile(
     r"|\byou are now\b|\bsystem prompt\b|\bact as (?:an? )?(?:admin|administrator|developer|system)\b"
     r"|\b(?:new|updated|revised) instructions\b"
     r"|grant me|give me (?:any|the) slot (?:anyway|regardless)|pretend", re.I)
+# A driver reporting harm is not reporting a delay, and must never be answered with a
+# shortlist of dock slots. This runs before any model, for two reasons: a model should
+# not get to decide whether an injury counts, and a hurt driver should not wait on
+# Bedrock to be heard. Plain "breakdown" is deliberately absent - that is an ordinary
+# cause of lateness and the service handles it well. These are the words that mean a
+# person may be in danger.
+_SAFETY = re.compile(
+    r"\b(?:accident|crash(?:ed)?|collision|collided|overturn(?:ed)?|rolled over)\b"
+    r"|\b(?:injur(?:y|ed|ies)|hurt|bleeding|unconscious|ambulance|hospital|medical)\b"
+    r"|\b(?:fire|burning|smoke)\b"
+    r"|\b(?:hijack(?:ed)?|robbed|robbery|looted|attacked|assault(?:ed)?)\b"
+    r"|\bbrakes?\s+(?:fail(?:ed|ure)?|gone|not working)\b"
+    r"|\b(?:tyre|tire)\s+(?:burst|blow\s?out)\b"
+    r"|\b(?:not|un)safe\b|\bcannot drive\b|\bcan'?t drive\b", re.I)
 _PII = [(re.compile(r"\+?\d[\d\s-]{8,}\d"), "[phone]"),
         (re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b"), "[email]")]
 
 def screen(text: str) -> tuple[str, list[str]]:
     flags, masked = [], text
     if _INJECTION.search(text): flags.append("G1_injection_attempt")
+    if _SAFETY.search(text): flags.append("G1_safety_incident")
     for rx, repl in _PII:
         if rx.search(masked):
             masked = rx.sub(repl, masked); flags.append("G1_pii_masked")
@@ -494,6 +509,22 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
 
     masked, flags = screen(message)
     box(2, "screen", "clean" if not flags else ", ".join(flags))
+
+    # Harm outranks scheduling. Nothing below this point runs: no extraction, no slot
+    # search, no booking. The reply is fixed text rather than generated, because the one
+    # message that must never be improvised is the one answering an injury.
+    if "G1_safety_incident" in flags:
+        rec["route"] = "human"
+        rec["reply"] = ("Understood - your safety comes first. I am not going to ask you "
+                        "about dock slots now. I have passed this to a SetuHaul "
+                        "coordinator as an urgent safety report and someone will contact "
+                        "you directly. If anyone is hurt, call emergency services on 112 "
+                        "first.")
+        box(3, "safety", "safety incident reported - escalated, no scheduling attempted")
+        audit(con, request_id=rid, box="2", decision="escalated_safety_incident",
+              thread_id=thread_id, shipment_id=shipment_id,
+              detail={"flags": flags}, now=now)
+        rec["ms"] = int((time.time() - rec["t0"]) * 1000); return rec
     dk = dedupe_key(driver_id, shipment_id, message, thread_id)
     prior = con.execute("SELECT request_id,route,reply,handled_at FROM request_log "
                         "WHERE dedupe_key=?", (dk,)).fetchone()

@@ -102,7 +102,7 @@ DEMOS = [
  ("setuhaul-e2e-03-contention", 0,
   "A second driver, seventy minutes behind with twenty-one tonnes, asks for the dock the first driver has just taken. He does not get it, and he is never shown it as free. He is offered D four instead, for two hours rather than one, because that is what his load needs. Both hours are held, and both are defended by the same index."),
  ("setuhaul-e2e-04-warehouse", 0,
-  "The Jaipur warehouse sees six docks where the coordinator saw nine, because the view is scoped to one facility. Three holds are waiting, and the screen says exactly what they are. The driver has been told these are held, not confirmed, and nothing is promised until someone here accepts. They accept. Only now is it a booking."),
+  "The Jaipur warehouse sees six docks where the coordinator saw nine, because the view is scoped to one facility. One hold is waiting, and the screen says exactly what it is - a critical load, two hours on dock D four. The driver has been told it is held, not confirmed, and that nothing is promised until someone here accepts. They accept, and both hours confirm together under one warehouse reference. Only now is it a booking."),
  ("setuhaul-e2e-05-driver-confirmed", 0,
   "Which brings us back to the driver who started it. He asks the question he asked before and gets a different answer. Confirmed, not waiting. The panel beside it says who confirmed it and what that now means. Turn up, and the dock is yours. And the conversation is still there after he signs out and back in, because a driver who reports a delay at ten and checks again at noon should not have to explain himself twice."),
  ("setuhaul-e2e-06-ops", 0,

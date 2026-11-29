@@ -2,7 +2,8 @@
   --bg:#f7f6f3; --surface:#fff; --raise:#faf9f6; --fg:#15171c; --muted:#5c636f;
   --line:#e4e2db; --line-soft:#eeece6;
   --code:#1b6a58; --model:#6d44c8; --human:#b05a08; --stop:#a82518;
-  --ok:#1b6a58; --hold:#b05a08; --booked:#a82518; --out:#6b7280;
+  --ok:#1b6a58; --hold:#b05a08; --pending: #d97904;
+  --booked:#a82518; --out:#6b7280;
 
   /* Priority is the one thing a coordinator scans for, so it gets a real scale rather
      than four greys. Hue carries the urgency; the label still says the word, because
@@ -288,6 +289,7 @@ table.board .rowh em { display: block; font-style: normal; font-size: 10px; colo
 .c-open   { background: color-mix(in srgb, var(--ok) 16%, transparent); }
 .c-held   { background: color-mix(in srgb, var(--hold) 22%, transparent); }
 .c-booked { background: color-mix(in srgb, var(--booked) 18%, transparent); }
+.c-pending { background: color-mix(in srgb, var(--pending) 18%, transparent); }
 .c-out    { background: color-mix(in srgb, var(--out) 22%, transparent); color: var(--muted); }
 
 /* pills */

@@ -67,6 +67,11 @@ export default function Board() {
   const cell = (r) => {
     if (!r) return { cls: "c-none", txt: "" };
     if (r.outage) return { cls: "c-out", txt: r.outage.split(",")[0].slice(0, 8) };
+    // PENDING_CONFIRMATION and CONFIRMED are not the same thing and must not look the
+    // same. A pending slot is capacity taken from everyone else while no promise has been
+    // made to anyone - that is the state a coordinator has to be able to see and chase.
+    if (r.appt_status === "PENDING_CONFIRMATION")
+      return { cls: "c-pending", txt: r.appt_shipment?.slice(-4) || "pending" };
     if (r.appt_status) return { cls: "c-booked", txt: r.appt_shipment?.slice(-4) || "booked" };
     if (r.held_by) {
       const left = secsLeft(r.held_until);
@@ -89,17 +94,22 @@ export default function Board() {
           yes. HELD is the state that makes that impossible, so the board names the three
           states rather than leaving a coordinator to infer them from colours. */}
       <p className="note">
-        Three states, not two. <b>OPEN</b> — no claim. <b>HELD</b> — one thread owns it for
-        120 seconds and no other driver is shown it; the cell counts down. <b>BOOKED</b> — an
-        active appointment exists. A hold is real capacity removal, not a label: it is what
-        stops the same slot being offered twice while a driver decides.
+        Four states, not two. <b>OPEN</b> — no claim. <b>HELD</b> — a thread owns the slot
+        and no other driver is shown it; the cell counts down from 120s. In practice you will
+        rarely catch this one: the lock is deleted in the same transaction that writes the
+        appointment, so it lives for milliseconds unless a commit is abandoned. The state that
+        actually lasts is <b>AWAITING WAREHOUSE</b> — capacity taken from every other driver
+        while nothing has been promised to this one. <b>CONFIRMED</b> is the only state that
+        is a promise. Separating the last two is the point: a coordinator has to be able to
+        see what is pending on them.
         {now && <> Service clock <span className="mono">{now.slice(11, 16)}</span>, refreshing
         every 2s.</>}
       </p>
 
       <div className="legend">
         {[["open", "var(--ok)"], ["held — seconds remaining", "var(--hold)"],
-          ["booked", "var(--booked)"], ["dock down or blocked", "var(--out)"]].map(([l, c]) => (
+          ["awaiting warehouse", "var(--pending)"],
+          ["confirmed", "var(--booked)"], ["dock down or blocked", "var(--out)"]].map(([l, c]) => (
           <span key={l}><i style={{ background: c }} />{l}</span>))}
       </div>
 

@@ -97,7 +97,20 @@ Claiming is therefore one atomic statement rather than a read then a write:
 
 Zero rows changed means the race was lost. This is expiry-aware with no reaper process,
 and the identical statement runs on SQLite and Postgres because `now` is a bound
-parameter. The commit INSERT is itself conditional on the hold still being live, so a
+parameter.
+
+**How long a hold actually lives, which is not 120 seconds.** `commit_booking` deletes the
+lock in the *same transaction* that inserts the appointment, so on the happy path the row
+exists for milliseconds. The 120s TTL is a ceiling for the case where a commit is abandoned
+or the process dies, not a waiting room a driver sits in. Watching the board for a
+countdown will almost never show one, and a design that claimed otherwise would be
+describing an intention rather than the code.
+
+**So which state means "taken but not promised"?** `PENDING_CONFIRMATION` on the
+appointment, which can sit for minutes until the warehouse answers. That is the state that
+removes capacity from every other driver while nothing has been promised to this one, and
+it is the one the dock board now colours separately from CONFIRMED. The slot lock protects
+the commit; the pending appointment is what a coordinator actually has to chase. The commit INSERT is itself conditional on the hold still being live, so a
 hold cannot lapse between revalidation and insert, and the partial unique index
 `ux_active_appointment_per_slot` on the appointment is the final arbiter underneath both.
 Without this, two readers see one free slot and the race in the brief's figure happens.
@@ -105,8 +118,9 @@ Without this, two readers see one free slot and the race in the brief's figure h
 ### D6. Hold vs request vs reservation vs confirmed
   Showing is not reserving. Reserving is not confirming.
   ASK-ONLY intent (THR011)      -> show options, NO hold, labelled "not reserved"
-  BOOKING intent                -> hold top N options (N=2) for 120s
-  driver accepts                -> commit: revalidate -> INSERT appointment
+  BOOKING intent                -> claim(), then commit, in the same turn
+  (there is no separate "driver accepts" step: the booking message IS the acceptance,
+   so the 120s lock is a commit mutex held for milliseconds, not a waiting room)
   warehouse confirmation needed -> PENDING_CONFIRMATION, expires in 15 min
   warehouse confirms            -> CONFIRMED  (the only state the driver is promised)
   truck docks                   -> IN_PROGRESS -> COMPLETED

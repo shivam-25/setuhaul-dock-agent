@@ -26,6 +26,21 @@ def turn(con, *, thread, now, shipment="SHP1006", msg=MSG, driver="DRV006"):
     return handle(con, message=msg, driver_id=driver, thread_id=thread, now=now,
                   shipment_id=shipment)
 
+def age(con, seconds):
+    """Push the stored reply back in time on the clock the window is measured against.
+
+    These three cases used to advance `now` instead - the demo clock - and passed. They
+    could not have failed: production pins `now` to DEFAULT_NOW and compared it against
+    handled_at, which is that same frozen instant, so every stored reply was permanently
+    zero seconds old and the window never once expired. The test moved a clock the
+    deployment holds still, proved a mechanism nothing could run, and the bug it was
+    written to catch shipped underneath it. The window is physical time now, so the test
+    moves physical time.
+    """
+    con.execute("UPDATE request_log SET logged_at = datetime(logged_at, ?)",
+                (f"-{int(seconds)} seconds",))
+    con.commit()
+
 fails = []
 def check(name, cond, detail=""):
     print(f"  {'ok  ' if cond else 'FAIL'}  {name}{'  ' + detail if detail else ''}")
@@ -61,14 +76,16 @@ check("an immediate retry replays", b.get("duplicate_of") == a["request_id"])
 c = turn(con, thread="THR001", now=NOW + timedelta(seconds=REPLAY_WINDOW_S - 5))
 check("inside the window replays", c.get("duplicate_of") == a["request_id"])
 
-d = turn(con, thread="THR001", now=NOW + timedelta(seconds=REPLAY_WINDOW_S + 5))
+age(con, REPLAY_WINDOW_S + 5)
+d = turn(con, thread="THR001", now=NOW)
 check("outside the window is answered again", d.get("duplicate_of") is None)
 check("and the expiry is on the record",
       any(x["n"] == 3 and "outside" in x["note"] for x in d["boxes"]))
 
 # Six hours later is the case that mattered: the old key replayed a 10:05 shortlist at
 # 16:00, naming slots that had since been taken.
-e = turn(con, thread="THR001", now=NOW + timedelta(hours=6))
+age(con, 6 * 3600)
+e = turn(con, thread="THR001", now=NOW)
 check("the same question six hours later gets a fresh answer", e.get("duplicate_of") is None)
 
 con2 = fresh()

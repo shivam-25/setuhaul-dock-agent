@@ -175,7 +175,7 @@ Start with a transparent dispatch rule; CP-SAT only if the rule is beaten measur
 ### D9. Stale options, cancellations, duplicates, retries
   duplicates  -> dedupe_key = driver-thread-shipment-sha1(normalised text)[:8], replayed
                  only while the stored reply is younger than REPLAY_WINDOW_S (120s),
-                 compared against handled_at.
+                 compared against logged_at on the REAL clock, not the demo clock.
                  This replaces driver-shipment-YYYYMMDD-sha1(text), which was wrong twice.
                  It ignored thread_id, so two conversations collided whenever the driver
                  had not named a shipment yet - the L7 case, a driver with two active trips
@@ -190,7 +190,25 @@ Start with a transparent dispatch rule; CP-SAT only if the rule is beaten measur
                  failing to suppress costs one model call and then meets
                  ux_active_appointment_per_slot, which cannot be fooled. Suppress only what
                  is provably a retry and let the constraints carry correctness.
-                 Proven by scripts/dedupe_test.py (14 assertions) and scenarios L5 / L5b.
+                 And a third mistake, found by recording the demo: the window was
+                 compared against handled_at, which is the frozen demo clock, as is now.
+                 Every stored reply was therefore permanently zero seconds old, 0 <= 0 <=
+                 120 held forever, and the window never once expired in production. The
+                 fix above - the calendar day replaced by a 120s window - had never
+                 actually run. It stayed hidden while thread ids were regenerated per page
+                 load, because old keys rarely matched; persisting the thread id in
+                 localStorage made them match for good, and the service answered "the
+                 second one works" with "dock D1 13:00-14:00 is held for you" for an
+                 appointment that had been cancelled half an hour earlier. A false
+                 promise, which is the one failure this system exists to prevent.
+                 A retry is a physical event, so it is measured against physical time:
+                 logged_at, written by the database with CURRENT_TIMESTAMP. The demo clock
+                 still governs scheduling, where it belongs.
+                 The test suite passed throughout, because it simulated expiry by
+                 advancing `now` - the one clock the deployment holds still. It proved a
+                 mechanism nothing could run. The three expiry assertions now age the
+                 stored row instead, so they move the clock the code actually reads.
+                 Proven by scripts/dedupe_test.py (17 assertions) and scenarios L5 / L5b.
   retries     -> every write carries an idempotency key = dedupe_key + action
   stale offer -> revalidated at commit; if lost, re-offer immediately with reason
   cancelled   -> SHP1019 is CANCELLED: answer the question, offer nothing

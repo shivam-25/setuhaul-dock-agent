@@ -930,8 +930,9 @@ def _handle(con, *, message, driver_id, thread_id, now, shipment_id=None, intent
           thread_id=thread_id, detail={"options": rec["options"], "checks": fails}, now=now)
     try:
         con.execute("INSERT INTO request_log(dedupe_key,request_id,thread_id,shipment_id,route,"
-                    "reply,handled_at) VALUES(?,?,?,?,?,?,?)",
-                    (dk, rid, thread_id, shipment_id, rec["route"], rec["reply"], ts(now)))
+                    "reply,handled_at,message,driver_id) VALUES(?,?,?,?,?,?,?,?,?)",
+                    (dk, rid, thread_id, shipment_id, rec["route"], rec["reply"], ts(now),
+                     message, driver_id))
         con.commit()
     except Exception:
         con.rollback()        # a concurrent duplicate won the insert; harmless

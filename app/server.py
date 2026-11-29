@@ -304,6 +304,26 @@ def audit(limit: int = 60, user: dict = Depends(current_user)):
     con.close()
     return [dict(r) for r in rows]
 
+@app.get("/api/history")
+def history(limit: int = 40, user: dict = Depends(current_user)):
+    """The driver's own past turns, so signing back in does not erase the conversation.
+
+    Scoped on driver_id from the session cookie, never from a query parameter, for the
+    same reason /api/why is: a thread id is guessable and a session is not. Rows written
+    before this column existed have driver_id NULL and are simply not returned, which is
+    the honest outcome - we cannot prove whose they were.
+    """
+    if user["role"] != "driver":
+        return []
+    con = db()
+    rows = con.execute(
+        "SELECT message, reply, route, handled_at, shipment_id FROM request_log "
+        "WHERE driver_id=? AND message IS NOT NULL ORDER BY logged_at ASC "
+        "LIMIT ?", (user["driver_id"], limit)).fetchall()
+    con.close()
+    return [dict(r) for r in rows]
+
+
 class Decision(BaseModel):
     appointment_id: str
     accept: bool

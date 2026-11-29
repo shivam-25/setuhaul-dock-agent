@@ -47,4 +47,5 @@ export const changePw = (b) => j("/api/auth/change-password",
 export const issueReset = (b) => j("/api/auth/reset", { method: "POST", body: JSON.stringify(b) });
 
 export const myTrips    = ()  => j("/api/me/trips");
+export const history    = ()  => j("/api/history");
 export const opsOverview = () => j("/api/ops/overview");

@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { myTrips, send } from "../../lib/api";
+import { myTrips, send, history } from "../../lib/api";
 import { useSession } from "../../lib/session";
 import { delayText } from "../../components/charts";
 
@@ -26,7 +26,21 @@ function ChatInner() {
   const [log, setLog] = useState([]);
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
-  const thread = useRef(`THR-${Math.random().toString(36).slice(2, 9)}`);
+  // A fresh random thread on every page load meant a reload started a conversation the
+  // server had no way to associate with the last one. Keyed per driver so that two
+  // drivers sharing a browser do not inherit each other's thread.
+  const thread = useRef(null);
+  if (thread.current === null) {
+    const key = `setuhaul.thread.${user?.driver_id || "anon"}`;
+    let t = null;
+    try { t = localStorage.getItem(key); } catch {}
+    if (!t) {
+      t = `THR-${Math.random().toString(36).slice(2, 9)}`;
+      try { localStorage.setItem(key, t); } catch {}
+    }
+    thread.current = t;
+  }
+  const [loadingHistory, setLoadingHistory] = useState(true);
 
   useEffect(() => {
     if (!user) return;
@@ -34,6 +48,20 @@ function ChatInner() {
       setTrips(d.trips);
       if (!shipment && d.trips[0]) setShipment(d.trips[0].shipment_id);
     }).catch(() => {});
+  }, [user]);
+
+  // Replay what this driver said before. The server scopes it to the session, so there
+  // is nothing to pass and nothing to spoof.
+  useEffect(() => {
+    if (!user) return;
+    history().then((rows) => {
+      const past = [];
+      for (const r of rows || []) {
+        past.push({ who: "me", text: r.message });
+        past.push({ who: "them", text: r.reply, route: r.route, past: true });
+      }
+      if (past.length) setLog(past);
+    }).catch(() => {}).finally(() => setLoadingHistory(false));
   }, [user]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [log, busy]);

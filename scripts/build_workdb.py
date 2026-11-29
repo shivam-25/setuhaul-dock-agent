@@ -49,7 +49,13 @@ CREATE TABLE IF NOT EXISTS request_log (
     shipment_id TEXT,
     route      TEXT NOT NULL,
     reply      TEXT NOT NULL,
-    handled_at TEXT NOT NULL
+    handled_at TEXT NOT NULL,
+    message    TEXT,
+    driver_id  TEXT,
+    -- handled_at is the demo clock, which is frozen at 10:05, so every row shares it
+    -- and it cannot order anything. This is real wall-clock insertion time, which is
+    -- the only thing that can put a transcript back in sequence.
+    logged_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- D08: de-duplication must be enforced by a constraint, not by a read-then-write check.
